@@ -5,11 +5,11 @@ intake URL and client token, privacy, bots, testers and the version), and finish
 sections: the game's own metrics and dashboard, and the report.
 
 
-The `gg.glitchless.sdk` package, for Unity 6.3 LTS and later (6.5 included).
+The `gg.glitchless.sdk` package, for Unity 6.0 LTS and later (6.3 and 6.5 included).
 
 ## 1. Read the project
 
-Note: the Unity version (`ProjectSettings/ProjectVersion.txt`; 6000.3 or later: on an older Unity, say Glitchless needs Unity 6.3 LTS or later), the first scene
+Note: the Unity version (`ProjectSettings/ProjectVersion.txt`; 6000.0 or later: on an older Unity, such as 2022.3, say Glitchless needs Unity 6.0 LTS or later), the first scene
 (`ProjectSettings/EditorBuildSettings.asset`), which scenes are levels, the scripts for player death and respawn,
 level complete and fail, pickups, and anything spawned in bulk; where the version lives (`bundleVersion` in
 `ProjectSettings/ProjectSettings.asset` is `Application.version`).
@@ -22,7 +22,7 @@ Add one line to `dependencies` in `Packages/manifest.json`:
 "gg.glitchless.sdk": "https://github.com/glitchless-gg/glitchless.git?path=unity/Packages/gg.glitchless.sdk"
 ```
 
-Unity resolves it the next time the Editor has focus. Pin a release by adding `#gg.glitchless.sdk/v0.5.1`.
+Unity resolves it the next time the Editor has focus. Pin a release by adding `#gg.glitchless.sdk/v0.7.4`.
 
 ## 3. Initialize, without touching a scene file
 
@@ -68,10 +68,19 @@ call `Glitchless.LevelStart("world-1-2")` where a level begins (that turns scene
 | where the player is in an open world | `Glitchless.SetZone("westfall")` |
 | a purchase the store confirmed | `Glitchless.Track("purchase", new Dictionary<string, object> { ["amount"] = 4.99, ["currency"] = "USD", ["item"] = "gems_500" })` |
 | counts of anything that scales, each frame | `Glitchless.SetContext("enemies", enemies.Count)` |
-| the player's place, each frame | `Glitchless.SetPosition(player.position)` |
+| the player's place, each frame | `Glitchless.SetPosition(player.position)` (sent with `Positions = true` in the options, or Full mode) |
+| a level is built (its picture under the heatmaps) | `Glitchless.CaptureMap("level-2", new Rect(0, 0, width, height))`: 2D or a side view; a 3D level from above: `Glitchless.CaptureMap("arena", bounds)` |
 | a caught exception | `Glitchless.Error(e)` |
 
 Uncaught exceptions, `Debug.LogError` and engine errors are reported without any code.
+
+**Heatmaps.** With positions on, call `CaptureMap` where a level is built, so the dashboard draws deaths and paths
+over a picture of it. Give it the level's area in world units: a tile room `new Rect(0, 0, room.Width, room.Height)`
+(a long stage whole, not the screen the camera shows); a 3D level its renderers' bounds put together
+(`var b = renderers[0].bounds; foreach (var r in renderers) b.Encapsulate(r.bounds);`), whose top is where the camera
+looks down from, so leave a roof above it out. Pass what shouldn't be in the picture:
+`new MapOptions { Exclude = new[] { player.gameObject, backdrop.gameObject } }` (a backdrop that follows the camera
+would cover the level). Calling it every time the level starts is fine: each level's map goes once per version.
 
 Track a moment, count a stream: anything that happens several times a second (each bullet, each coin) goes through
 `Count`, which adds it up on the device; a `Track` for each would fill the SDK's queue. Properties hold for the whole
@@ -141,6 +150,17 @@ those sessions synthetic. To measure a build before and after a change, run the 
 `--glitchless-measure=10 --glitchless-out=measure.json` (add `-batchmode -nographics` on a machine without a
 screen); it writes frame stats as JSON and quits. In a live Editor you can drive, `Glitchless.Measure(5, r => Debug.Log(Json.Serialize(r)))`
 does the same.
+
+`glitchless_playtest` does the before-and-after for you: build the player, then give the playtest the build, as the
+tool's `command` or in `glitchless.playtest.json` (`{"command": ["Builds/Game.app"]}`, `Builds/Game.exe` on Windows).
+Each run starts it with `--autoplay --seed=N` (seeds 7 and 21 by default; `scenarios` sets your own) and the measure
+flags, and the run is compared with the saved baseline, including GPU time, physics and what grew over the run. The
+game's autoplay mode has to read those flags and keep playing for the whole measure (10 seconds by default).
+Rebuild before each playtest: it runs the build, not the Editor.
+The hosted Glitchless server (api.glitchless.gg) has no `glitchless_playtest`, since it can't start a build on
+this computer: there, run `npx -y glitchless-playtest --save baseline` in a shell before the change and
+`npx -y glitchless-playtest` after. It reads the same `glitchless.playtest.json`, needs no Glitchless server and
+exits 1 on a regression.
 
 ## 6. Verify
 

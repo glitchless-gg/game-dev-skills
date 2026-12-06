@@ -56,8 +56,8 @@ skills with its MCP server.
 
 | Skill | For |
 | --- | --- |
-| [glitchless-setup](skills/glitchless-setup/SKILL.md) | Add Glitchless to a Three.js, Phaser, Babylon.js, PlayCanvas, Unity, Godot, Unreal or GameMaker game |
-| [glitchless-triage](skills/glitchless-triage/SKILL.md) | Find the most important problem from real players' data, fix it, verify with a playtest |
+| [glitchless-setup](skills/glitchless-setup/SKILL.md) | Add Glitchless to a Unity, Godot, Unreal, Three.js, Roblox, Phaser, Babylon.js, PlayCanvas or GameMaker game, or a Reddit post |
+| [glitchless-triage](skills/glitchless-triage/SKILL.md) | Find the most important problem from real players' data (multiplayer lag and disconnects too), fix it, verify with a playtest |
 | [glitchless-dashboard](skills/glitchless-dashboard/SKILL.md) | Design the game's own dashboard: the collectors, then the pages and panels |
 
 ## Contributing

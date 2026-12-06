@@ -1,6 +1,6 @@
 ---
 name: glitchless-setup
-description: Add Glitchless observability to a game (Three.js or React Three Fiber, Phaser 3 or 4, Babylon.js, PlayCanvas, Unity 6.3+, Godot 4.5+, Unreal Engine 5.8 or GameMaker 2024.2+). Frame-time percentiles, hitch attribution, errors, gameplay events, level heatmaps, and tools that let coding agents measure the running game. Use when the user wants telemetry, analytics, performance monitoring or "observability" in a game, or asks to add Glitchless.
+description: Add Glitchless observability to a game (Unity 6.0+, Godot 4.5+, Unreal Engine 5.8 or 5.9, Three.js or React Three Fiber, Roblox, Phaser 3 or 4, Babylon.js, PlayCanvas or GameMaker 2024.2+), also in a Reddit post (Devvit Web). Frame-time percentiles, hitch attribution, errors, gameplay events, level heatmaps, and tools that let coding agents measure the running game. Use when the user wants telemetry, analytics, performance monitoring or "observability" in a game, or asks to add Glitchless.
 ---
 
 # Instrument a game with Glitchless
@@ -13,51 +13,64 @@ have a way to measure the running game before and after a change.
 
 | You find | Engine | Follow |
 | --- | --- | --- |
+| `ProjectSettings/ProjectVersion.txt` and `Packages/manifest.json` | Unity 6.0+ | [references/unity.md](references/unity.md) |
+| `project.godot` | Godot 4.5+ | the Godot addon's README: `godot/addons/glitchless/README.md` in the Glitchless repo (`~/.glitchless/godot/addons/glitchless/README.md` if it's cloned there), then [references/godot.md](references/godot.md) for bug reports, streams, properties and multiplayer |
+| a `*.uproject` file | Unreal Engine 5.8, or the 5.9 MegaJam Preview (not its web target; 5.7 untested) | [references/unreal.md](references/unreal.md) |
 | `three` or `@react-three/fiber` in package.json | Three.js | [references/threejs.md](references/threejs.md) |
+| a Rojo `default.project.json` (or `*.project.json`), `wally.toml`, `*.rbxl` / `*.rbxlx`, or `.luau` scripts that call `game:GetService`; or no files, for a place that lives only in Roblox Studio | Roblox | [references/roblox.md](references/roblox.md) |
 | `phaser` in package.json, or a `<script>` that loads Phaser | Phaser 3.60+ or 4 | [references/phaser.md](references/phaser.md) |
 | `@babylonjs/core` or `babylonjs` in package.json, or a `<script>` that loads Babylon.js | Babylon.js 5+ | [references/babylon.md](references/babylon.md) |
 | `playcanvas` in package.json, a PlayCanvas Editor project (scripts using `pc.createScript` or `pc.Script`), or a `<script>` that loads PlayCanvas | PlayCanvas 2.x | [references/playcanvas.md](references/playcanvas.md) |
-| `ProjectSettings/ProjectVersion.txt` and `Packages/manifest.json` | Unity 6.3+ | [references/unity.md](references/unity.md) |
-| `project.godot` | Godot 4.5+ | the Godot addon's README: `godot/addons/glitchless/README.md` in the Glitchless repo (`~/.glitchless/godot/addons/glitchless/README.md` if it's cloned there), then [references/godot.md](references/godot.md) for bug reports, streams, properties and multiplayer |
-| a `*.uproject` file | Unreal Engine 5.8 (5.7 untested) | [references/unreal.md](references/unreal.md) |
 | a `*.yyp` file | GameMaker 2024.2+ | [references/gamemaker.md](references/gamemaker.md) |
+| `devvit.json` (a game in a Reddit post, Devvit Web), whatever its client is made with | Reddit, with the client's engine | [references/reddit.md](references/reddit.md) first, then the client's engine's file |
 
-Read only the file for this game's engine: each one walks through reading the game, installing,
-levels and events, bots and measuring, and checking it works. Apply these settings first.
+Read only the file for this game's engine (for a game in a Reddit post, reddit.md and then its client's): each one
+walks through reading the game, installing, levels and events, bots and measuring, and checking it works. Apply these
+settings first.
 
 Settings, for every engine:
 
-- **Intake URL and client token.** If the user gave you them (a hosted Glitchless server prints both, for example
-  `Send telemetry to https://api.example.com with client token gl_pub_…`), use those. Otherwise use
-  `http://localhost:7777` and `gl_pub_dev`, a local server. On Glitchless Cloud with no token yet, call
-  `glitchless_create_game`: it returns the game's client token and intake URL. The hosted MCP server
-  (`https://api.glitchless.gg/mcp`) is signed in once it's connected; a local one signs in first
-  (`glitchless_sign_in`, or `npx -y glitchless-mcp login`; the user approves a code). The client token is public and
-  write-only, so it may live in the game's source. A secret or workspace key (`gl_sk_…`, `gl_ws_…`) never goes in
-  the game.
+- **Intake URL and client token.** Use the ones the user gave you. Otherwise `http://localhost:7777` and
+  `gl_pub_dev` (a local server); on Glitchless Cloud with no token yet, `glitchless_create_game` returns both. The
+  client token is public and write-only, so it may live in the game's source; a secret or workspace key (`gl_sk_…`,
+  `gl_ws_…`) never goes in the game.
 - **Privacy.** Keep the default anonymous mode: no player ID, coarse device facts, no positions. Ask the user
   before choosing another mode, since the game's privacy policy and store answers must then say so (each SDK's
   PRIVACY.md lists every field and has the wording). If they want to know whether players come back (retention:
   D1, D7, D30), offer install mode: it adds only a random player ID kept on the device (`privacy: 'install'`;
   Godot `"privacy": "install"`; Unity `Privacy = Privacy.Install`; Unreal `Privacy=Install`). Anonymous mode
-  can't count returning players. Full mode adds a stored player ID, device detail and positions.
+  can't count returning players. Full mode adds a stored player ID, device detail and positions. The Roblox SDK is
+  anonymous only: on Roblox a stored ID would be kept against the player's account, which Roblox's rules protect. For
+  a Roblox game's retention, connect Roblox on Glitchless Cloud instead (Settings → Integrations → Roblox, with an Open
+  Cloud API key that has only `universe.analytics:read` for the experience): Roblox's own D1, D7 and D30, daily active
+  and new users, Robux and its crash rate by place version then sit next to what the SDK measures.
 - **A "share performance data" setting.** If the game has a settings or options menu, offer to add a toggle wired to
   Glitchless's off switch, so players can turn it off and back on at any time (store rules such as the Unity Asset
   Store's ask for it, and it lets the store forms answer "optional"): `glitchless.setEnabled(on)`; Godot
   `Glitchless.set_enabled(on)`; Unity `Glitchless.SetEnabled(on)`; Unreal `FGlitchless::SetEnabled(bOn)` or the
-  Blueprint node Set Enabled; GameMaker `glitchless_set_enabled(on)`. Off stops measuring and sending at once and drops
+  Blueprint node Set Enabled; GameMaker `glitchless_set_enabled(on)`; Roblox `Glitchless.setEnabled(on)` from the
+  LocalScript that runs the menu (or `Glitchless.setEnabled(player, on)` on the server). Off stops measuring and sending at once and drops
   what was waiting; on starts a new session. Glitchless saves the choice on the device itself, so it holds from the
   first frame of the next launch: show the toggle from the game's own saved setting and call the switch when it
   changes (calling it with the saved value at start changes nothing when they agree). If the user wants players to
   agree before anything is collected, set the opt-in option (`optIn: true`; Godot and GameMaker `opt_in`; Unity
   `OptIn`; Unreal `bOptIn` or Project Settings > Opt In) and call the switch with `true` when the player says yes.
   Each SDK's reference below has the code.
-- **Bots.** Sessions from autoplay bots and tests must be marked synthetic, so they stay out of player numbers.
+- **Bots.** Sessions from autoplay bots and tests must be marked synthetic, so they stay out of player numbers. An
+  autoplay bot (`--autoplay --seed=N` in an engine game, `?autoplay=1&seed=N` on the web) also lets `glitchless_playtest`
+  (or `npx -y glitchless-playtest` in a shell where the MCP server is the hosted one) compare builds before and after
+  a change; the Unity, Godot, Unreal, GameMaker and Phaser references show its `glitchless.playtest.json`, and they
+  and the Roblox one say what to run from the hosted server.
 - **Testers.** On iOS the Godot, Unity and Unreal SDKs tell a TestFlight install from an App Store one themselves
   (`distribution` in the device fields) and mark its sessions `tester`, out of player numbers, even though a
   TestFlight build is a release build that reports `prod`. Don't pass a session type that would undo this. On
-  Android, Google Play's testing tracks can't be told apart on the device: if the developer ships test builds there,
-  give the testing-track build its own env (`beta`) from a build flag.
+  Android the Godot SDK marks debug builds and sideloaded ones (adb, an APK file) `tester` the same way; a game sold
+  as an APK outside the stores (itch.io) passes `session_type: "user"`. Google Play's testing tracks can't be told
+  apart on the device: if the developer ships test builds there, give the testing-track build its own env (`beta`)
+  from a build flag. The developer's own play (checking the setup, a playtest) counts as a player's: on Glitchless
+  Cloud, once it arrives, offer to mark their player as the team's with `glitchless_mark_known`'s `player` (`glitchless_session`
+  without a session id lists the latest sessions with their `player_id`). It then reads as `tester` everywhere, past
+  sessions too.
 - **Version.** Find where the game's version lives and pass it; bump it on every release so Glitchless can compare versions.
 
 ## Every engine: the game's own metrics, and its board
@@ -73,6 +86,8 @@ purchases, a platformer about where players die. Glitchless doesn't assume a gen
    - Unreal: `FGlitchless::Track(TEXT("play"), TEXT("endless"));` (the attribute `what`) or a `TMap` of attributes
      and one of numbers; in Blueprint, Track Event (What) or Track Event
    - GameMaker: `glitchless_track("play", "endless");` (the attribute `what`) or a struct
+   - Roblox: `Glitchless.track(player, "play", { mode = "endless" })` in a server script, or
+     `Glitchless.track("play", { mode = "endless" })` in a LocalScript
 
    Good candidates: the game opening (with the edition, free or full), a mode or run starting, a run ending and
    how, shop and paywall views and where they were opened, purchases started and finished, hints, choices that
@@ -115,8 +130,9 @@ purchases, a platformer about where players die. Glitchless doesn't assume a gen
    - **Groups and zones.** `setGroup('match', id)` with the match ID the game's server made, the same on every
      player and on the server (the SDKs hash it the same way before sending it, by default); `setGroup('match', null)`
      ends it. `setGroup('party', id)` for a party (never a guild or friends list), `setGroup('run')` for a roguelite
-     run (the SDK makes its ID). `setZone(name)` for where the player is in an open world (an MMO zone, a room): not a
-     level, it never ends in a win or a fail.
+     run (the SDK makes its ID). `setZone(name)` for where the player is in an open world or a hub (an MMO zone, a room, a
+     lobby hall): not a level, it never ends in a win or a fail. Time in each zone and frame time per zone come from the
+     frames drawn there, so don't send zone entries or zone timing as events.
 
    Purchases have one convention in every engine, so boards can add them up into revenue: a `purchase` event
    when the store confirms it, with `amount` (a number in the currency's units: 4.99, not 499), `currency` (the
@@ -131,18 +147,21 @@ purchases, a platformer about where players die. Glitchless doesn't assume a gen
    - Unity: `Glitchless.Track("purchase", new Dictionary<string, object> { ["amount"] = 4.99, ["currency"] = "USD", ["item"] = "gems_500" });`
    - Unreal: `FGlitchless::Track(TEXT("purchase"), {{TEXT("currency"), TEXT("USD")}, {TEXT("item"), TEXT("gems_500")}}, {{TEXT("amount"), 4.99}});`
      (in Blueprint, Track Event with `amount` in Numbers)
+   - Roblox: the price in Robux, `Glitchless.track(player, "purchase", { item = "gems_500", amount = 99, currency = "ROBUX" })`
+     in `ProcessReceipt` (boards show Robux with ⬡, never added to dollars; give the dashboard `currency: "ROBUX"`)
 2. A multiplayer game also reports its network, and its dedicated servers (follow the engine reference's
    multiplayer section):
    - **Ping, loss and disconnects.** The Unity SDK reads Netcode for GameObjects and Mirror by itself, Godot its
      MultiplayerAPI with ENet or WebSocket, Unreal its own net driver; a web game passes its ping with
      `netSample({ rtt_ms })` about once a second (or `instrumentNet` for WebRTC), GameMaker with
-     `glitchless_net_sample`, and any engine on another library (Steam Networking Sockets, Photon, Nakama, a game's
+     `glitchless_net_sample`, the Roblox SDK reads each player's ping by itself, and any engine on another library (Steam Networking Sockets, Photon, Nakama, a game's
      own) the same way. Call `disconnect({ reason })` when the connection drops and `reconnect()` when it comes back,
      where the netcode doesn't say: a disconnect ends a level attempt as an abandon, never a fail. Nothing about the
      other end is sent (no addresses).
    - **Server mode.** A dedicated or authoritative server runs the SDK as a server: `glitchless/server` on a Node
      server (with `instrumentWs`, `instrumentSocketIO` or `glitchlessRoom` for Colyseus), the Unity and Godot SDKs in a
-     dedicated-server build (or `--glitchless-server`), the Unreal plugin on a dedicated server. It sends its tick time
+     dedicated-server build (or `--glitchless-server`), the Unreal plugin on a dedicated server; on Roblox the server
+     is always measured, since it is the one that sends. It sends its tick time
      against its tick rate, players connected, CPU, memory and crashes, never anything about players, and Glitchless
      keeps it apart from players under `<game>.server`. It uses the game's own service and client token, and sets
      the same match groups as its players. It needs a Glitchless server that lists `server_mode` in `GET /v1/health`
@@ -151,8 +170,34 @@ purchases, a platformer about where players die. Glitchless doesn't assume a gen
    turns the developer's questions into collectors, panels and pages and saves them with the
    `glitchless_set_dashboard` MCP tool.
 
+## In a jam room
+
+When the user is at a Glitchless jam and gives you a room code (5 letters and digits, such as `K7Q2M`), the game also
+goes to the room's arcade, where everyone plays everyone's game on their phones:
+
+- Add the `glitchless-jam` MCP server (`npx -y glitchless-jam`, the same `GLITCHLESS_URL`; it uses the same sign-in as
+  `glitchless-mcp`). It is the jam's own tool, kept apart from the production one.
+- Build with relative paths, since the room serves the game from a folder of its own: `vite build --base ./` (or
+  `base: './'` in `vite.config.js`), and no `fetch('/…')` of the game's own files. Keep `localStorage` keys prefixed
+  with the game's name: every game in a room shares one origin.
+- Keep the default anonymous mode; the room counts plays.
+- Publish the build folder with `glitchless_jam` (`action: "publish"`, `dir: "dist"`, `room`), or
+  `npx -y glitchless-jam publish dist --room <code>` in a terminal. It joins the room, checks the folder, reads the
+  version from `Glitchless.init`, and answers with the game's link and a QR code: show both to the user.
+- Before publishing a fix, bump the version passed to `Glitchless.init`: a room takes each version once, and its
+  "biggest improvement" award compares the first version with the last.
+- An online jam's games are often on itch.io instead. Then the game sends to a Glitchless address its players reach
+  (Glitchless Cloud, never `localhost`); export it for the web and zip the folder, `index.html` at the root of the
+  zip, for the user to upload to the game's itch.io page as HTML5; then link that version with `glitchless_jam`
+  (`action: "link"`, `url: "https://<name>.itch.io/<game>"`, `version`), or
+  `npx -y glitchless-jam link <page> --room <code> --version <v>`. Nothing is uploaded to the room: it counts the
+  version's plays, and its arcade sends players to the page. Bump the version and link again after each fix.
+
 ## Report
 
 Tell the user what you wired (with file:line), the gauges you chose and why, the events you track and count, the
 properties and groups you set, the netcode and server mode you wired for a multiplayer game, and the board you
 designed, the agent tools or measure commands you set up, and anything you weren't sure about.
+
+If a step here didn't work in this engine, or a Glitchless tool failed or misled you, report it to the Glitchless team
+with the `glitchless_feedback` MCP tool, then tell the user what you sent and its ID.

@@ -1,0 +1,324 @@
+# Roblox
+
+Part of the `glitchless-setup` skill. Apply its settings first (section 0 of [SKILL.md](../SKILL.md): the
+intake URL and client token, privacy, bots, testers and the version), and finish with its last two
+sections: the game's own metrics and dashboard, and the report.
+
+The Glitchless SDK for Roblox (`roblox/` in the Glitchless repo; `~/.glitchless/roblox` if it's cloned there) is one
+Luau ModuleScript, `Glitchless`, with a server half and a client half. Its README (`roblox/README.md`) has the whole
+API; this is the order to wire it in.
+
+How it works, because it shapes everything below: only server scripts can make HTTP requests on Roblox. So the
+server sends everything: it keeps a session for each player (from joining to leaving) and one for itself, and each
+player's client measures frames, stutters, errors and ping and hands them to the server over a RemoteEvent the module
+makes. Calls from server scripts take the player first; calls from LocalScripts take no player.
+
+## 1. Read the project
+
+A Roblox game an agent can edit is usually files synced into Studio: a `default.project.json` (Rojo), often a
+`wally.toml` (Wally packages in `ReplicatedStorage.Packages`), `aftman.toml` or `rokit.toml`, and `.luau` or `.lua`
+files named `*.server.luau` (Scripts) and `*.client.luau` (LocalScripts). Note:
+
+- where server code starts (ServerScriptService), where client code starts (StarterPlayerScripts, StarterGui,
+  ReplicatedFirst), and where shared modules live (ReplicatedStorage);
+- the game's rounds, races, stages or levels, and where each starts and ends (a round manager, checkpoints in an
+  obby, a race finish line). On Roblox these are almost always in server scripts;
+- deaths (`Humanoid.Died`, or the game's own health system), respawns, pickups, purchases (`MarketplaceService`
+  `ProcessReceipt`, game passes, developer products);
+- anything that creates many instances at once (projectiles, effects, map loading, Clone() in loops);
+- any analytics the game already sends (`AnalyticsService`, `HttpService` calls, other SDKs).
+
+If the game only lives in Studio (a `.rbxl`, or no files at all), you can't edit its scripts as files: work through
+Studio's own MCP server (below), which lets you do every step here yourself. If it can't be used (the user can't switch
+it on, or you still can't connect), Studio's Script Sync brings the module in instead, with one line the user runs in
+the command bar (section 2, "Studio only, without Studio's MCP server"). Beyond that, don't ask the user to insert files
+or paste scripts.
+
+### Studio's MCP server
+
+Roblox Studio has an MCP server built in ([docs](https://create.roblox.com/docs/studio/mcp)): the user turns it on in
+Assistant → … → Manage MCP Servers → **Enable Studio as MCP server**, and it is the stdio command
+`/Applications/RobloxStudio.app/Contents/MacOS/StudioMCP` on a Mac (`cmd.exe /c %LOCALAPPDATA%\Roblox\mcp.bat` on
+Windows), or one switch for Claude Code, Codex, Cursor and others under Quick connect. Every tool takes a `studio_id`
+from `list_roblox_studios` (it can be empty for a second while the server finds Studio: ask again). With it you can:
+
+- read and write the open place's scripts (`script_read`, `script_grep`, `multi_edit` in Edit), or set any script's
+  `Source` with `execute_luau` (`datamodel_type: "Edit"`), so a Studio-only game can be instrumented;
+- play it: `start_stop_play` (`is_start: true`, then `false`), `get_studio_state` (the mode), and
+  `get_console_output`, which during a play test holds that test's Output only (Glitchless's `[glitchless]` warnings
+  are there), and keeps it after Stop;
+- look inside a running test: `execute_luau` with `datamodel_type: "Server"` or `"Client"`.
+
+It reads and changes the user's open places: say what you will do before you do it. If its tools aren't among yours,
+ask the user to switch it on (above) and to connect you under Quick connect, or add it to your own MCP settings as the
+stdio command above (`claude mcp add roblox-studio -- /Applications/RobloxStudio.app/Contents/MacOS/StudioMCP` in
+Claude Code on a Mac), then ask them to restart you if its tools still don't show.
+
+## 2. Install
+
+Put the module in ReplicatedStorage, the way the project manages code. Take the first of these that fits:
+
+- **Rojo** (a `default.project.json`, with or without a `wally.toml`): copy `~/.glitchless/roblox/src` into the
+  project (for example `src/shared/Glitchless`) so it syncs to `ReplicatedStorage.Glitchless`. Keep the files as they
+  are: `init.luau` makes the folder the module, and `GlitchlessClient.client.luau` must stay a LocalScript inside it.
+  Glitchless isn't on Wally yet, so `wally install` can't add it.
+- **Studio only, over Studio's MCP server**: write the module into the open place yourself, as the kit's
+  `roblox/test/studio.mjs` does. One `execute_luau` call (`datamodel_type: "Edit"`) a file of
+  `~/.glitchless/roblox/src`, `init.luau` first: it is the ModuleScript `Glitchless` in ReplicatedStorage;
+  `GlitchlessClient.client.luau` is a LocalScript inside it named `GlitchlessClient`; every other file is a
+  ModuleScript inside it, named without `.luau`. Each call makes the instance where it's missing and sets its
+  `Source` to the whole file as a Luau long string: `[==[`, a line end, the file, `]==]` (more `=` if the file holds
+  `]==]`). `execute_luau` can't fetch the files from GitHub, so they come from the kit on this computer. Then check
+  each one: `#game.ReplicatedStorage.Glitchless.Server.Source` (and the module's own) must be the file's size in
+  bytes, with each line end counted as one. Write any that differ once more; if it still differs, go on, and let the
+  play test (step 8) say whether the module loads.
+- **Studio only, without Studio's MCP server**: Studio's Script Sync keeps a folder in the place in step with a folder
+  on this computer (every `.luau` file there is a ModuleScript of the same text), and
+  `~/.glitchless/roblox/studio-install.mjs` writes the SDK there with an installer the user runs once. It needs no
+  plugin, and nothing from the Explorer's Insert from File, which newer Studios don't have.
+  1. Make an empty folder for it on this computer (`glitchless-studio` in the game's folder, or
+     `~/glitchless-studio/<game>`). Ask the user to make an empty Folder in ServerStorage (right-click ServerStorage →
+     Insert Object → Folder) and sync it to that folder: right-click the Folder → Script Sync → Sync to… (Sync with
+     Directory… in some Studios), choose the folder, Save. Wait until they say it's done.
+  2. Run `node ~/.glitchless/roblox/studio-install.mjs <that folder> --service "<the game's name in Glitchless>"
+     --token <client token>`, with `--intake <intake URL>` unless it's Glitchless Cloud. It writes each SDK file into
+     `GlitchlessFiles` and the installer, `GlitchlessInstall.luau`, next to it, and prints one line.
+  3. Give the user that line to paste into Studio's command bar (View → Command Bar), then press Enter:
+     `local i = game:GetService("ServerStorage"):FindFirstChild("GlitchlessInstall", true) assert(i, "[glitchless] Not installed: no GlitchlessInstall in ServerStorage yet. Wait for Script Sync, then run the line again.") loadstring(i.Source)()(i)`.
+     It checks that every file arrived whole, builds `ReplicatedStorage.Glitchless` (replacing an older copy),
+     makes the server Script of section 3 (`ServerScriptService.Glitchless`, unless a server Script there already
+     calls `init`), turns on Allow HTTP Requests, and says what it did in the Output window. Ask the user what it
+     said: `Not installed: …` names what to fix (a file Script Sync hadn't brought in yet, or a Folder that isn't in
+     ServerStorage), and the line can run again. Then they save the place (File → Save, or publish it).
+  To update Glitchless later, `git -C ~/.glitchless pull`, run step 2 again, and ask for the line again. The synced
+  Folder can stay (nothing in ServerStorage reaches players) or go: right-click it → Script Sync → Stop Sync, then
+  Delete. Without Studio's MCP server you can't change the game's own scripts (sections 4 to 6) unless they're synced
+  too: ask the user to sync the folders that hold them the same way, if those hold only scripts and folders (Roblox
+  advises against syncing a folder that also holds models, parts or other instances, or scripts with attributes or
+  tags). Otherwise tell the user the lines to add, and where.
+
+Then turn on **Allow HTTP Requests**: without it nothing is sent. With Rojo, in the project file's tree, as the kit's
+`roblox/place.project.json` does: `"HttpService": { "$properties": { "HttpEnabled": true } }`. Over Studio's MCP
+server, `execute_luau` (`datamodel_type: "Edit"`) with `game:GetService("HttpService").HttpEnabled = true`. The
+Studio installer above turns it on itself. It's kept once the user saves or publishes the place: tell them to. Only
+when you can do none of these, ask them to turn it on (Game Settings → Security). A script in a published game can't.
+
+## 3. Initialize
+
+One server Script that runs when the server starts (ServerScriptService; in a Studio-only game, make it over Studio's
+MCP server as you did the module, a `Script` with this as its `Source`; the Studio installer makes this one itself):
+
+```lua
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Glitchless = require(ReplicatedStorage.Glitchless)
+
+Glitchless.init({
+	service = "<the game's name in Glitchless>",
+	clientToken = "<client token>",
+	intake = "<intake URL>", -- leave out for Glitchless Cloud (https://api.glitchless.gg)
+	properties = { mode = "classic" }, -- optional: what holds for every session
+})
+```
+
+- The client token goes in this server Script only. It never reaches players' devices.
+- `http://localhost:7777` works while the user tests in Studio (Studio runs on their computer); a published game's
+  servers can't reach it. For a published game use Glitchless Cloud or the user's own server's `https://` address.
+- The version defaults to the place's published version (`game.PlaceVersion`), which changes with every publish. Pass
+  `version` only if the game has its own version string.
+- No client code is needed: `init` puts the module's `GlitchlessClient` LocalScript in StarterPlayerScripts. If the
+  game already has its own client bootstrap and wants it there, pass `client = false` and call
+  `require(ReplicatedStorage.Glitchless).init()` from a LocalScript.
+- In Studio, sessions are marked `tester` and `env` is `dev`, so test plays stay out of player numbers. Nothing else
+  marks bots: Roblox has none.
+- Calls made before Glitchless starts wait for it: a LocalScript that runs before `GlitchlessClient`, a server Script
+  that runs before the one calling `init`, a `PlayerAdded` handler that runs before Glitchless's. Don't poll
+  `isEnabled()` before calling, and don't call `init()` from the game's LocalScripts to hurry it.
+
+## 4. Levels, deaths and the game's own events
+
+From server scripts, the player first:
+
+```lua
+Glitchless.levelStart(player, "desert_loop", { mode = "ranked", laps = 3 })
+Glitchless.levelComplete(player, "desert_loop", { score = placement, durationS = raceTime })
+Glitchless.levelFail(player, "desert_loop", { cause = "out_of_time" })
+Glitchless.track(player, "boost_used", { kind = "nitro" })
+Glitchless.count(player, "coin", { source = "track" }, amount) -- a stream: added up, sent once a window
+Glitchless.setProperties(player, { car_class = "s", rank_band = "gold" })
+```
+
+From a LocalScript (UI, input, client-side effects), the same calls without the player:
+
+```lua
+Glitchless.track("settings_opened", { from = "pause" })
+Glitchless.setContext({ effects = #workspace.Effects:GetChildren() }) -- gauges on this device's frame windows
+```
+
+- **Levels**: an obby's stages, a race, a round, a dungeon floor. Use the game's own names. A player who leaves
+  mid-level gets a `level_abandon` by itself; never send a fail for leaving.
+- **Deaths** are sent by themselves when a player's Humanoid dies. If the game knows why (lava, fell, an enemy), call
+  `Glitchless.death(player, { cause = "lava" })` where it handles the death: the first such call turns the automatic
+  ones off, so each death is sent once, with its cause.
+- **Purchases**: in `ProcessReceipt`, after granting the item:
+  `Glitchless.track(player, "purchase", { item = productName, amount = price, currency = "ROBUX" })`, the price in
+  Robux. Boards keep Robux apart from dollars (the dashboard's `currency: "ROBUX"`), and a panel can add an estimate in
+  dollars at Roblox's DevEx rate. A purchase that didn't go through can be the same event with `result = "cancelled"`
+  (and `result = "done"` on the ones that did); never send the receipt or purchase ID.
+- **The server's own session** (the map it runs, its rounds): `Glitchless.server.levelStart(mapName)`,
+  `Glitchless.server.track("round_started", { players = #Players:GetPlayers() })`.
+- Never put a player's name, display name or user ID in an event, a level name or a property. The server scrubs
+  the ones it can see, but a name it doesn't know (a friend who isn't in the server) would go through.
+
+## 5. Multiplayer: matches and the server
+
+Every Roblox game is multiplayer, and Glitchless measures the server (its frame rate, late frames, players, memory,
+data rates, errors) and each player's ping by itself. Until the game sets a match of its own, everyone in a server and
+the server share one match: the server. A game with rounds or races inside one server sets each as the match, on the
+server and on every player in it, with the same ID:
+
+```lua
+local roundId = HttpService:GenerateGUID(false)
+Glitchless.server.setGroup("match", roundId, { mode = "ranked" })
+for _, player in Players:GetPlayers() do
+	Glitchless.setGroup(player, "match", roundId)
+end
+-- when the round ends
+Glitchless.server.endGroup("match")
+for _, player in Players:GetPlayers() do
+	Glitchless.endGroup(player, "match")
+end
+```
+
+Parties (players who queued together) use `"party"`. IDs are hashed before they're sent.
+
+### Extras for hangouts and hubs
+
+Four more things the server reads by itself once `init` turns them on, each off by default. Ask the user which fit,
+and turn on those:
+
+| Option | Turn it on when | What arrives |
+| --- | --- | --- |
+| `prompts = true` | the game uses ProximityPrompts (doors, shops, NPCs, machines) | `prompt` counts by `action` and `object` (the prompt's ActionText and ObjectText) |
+| `seats = true` | players sit (sofas, cars, rides, arcade cabinets) | `sit` counts by `seat` (the seat's or its model's name) and `vehicle` |
+| `joinedWithFriend = true` | it's social: do players who follow a friend in stay longer? | the session property `joined_with_friend`, to split anything by |
+| `friendsInServer = true` | the same, while they play | the gauge `friends_in_server` on every frame window |
+
+They replace hand-written `count` calls for prompts and seats: don't add both. Name prompts' ActionText and
+ObjectText, and seats' models, in words a board can show ("Open", "Starter Pack"; "Sofa", "Kart").
+
+Glitchless uses up to 100 of a server's 500 HTTP requests a minute (`requestsPerMinute`). If the game makes many
+HTTP requests of its own, lower it; with many players, each one's batches simply come less often.
+
+## 6. The player's off switch
+
+If the game has a settings menu, add a "Share performance data" toggle. From the LocalScript that runs the menu:
+
+```lua
+toggle.Activated:Connect(function()
+	local on = not Glitchless.isEnabled()
+	Glitchless.setEnabled(on)
+	-- show `on` in the toggle
+end)
+```
+
+Glitchless keeps the choice in the game's DataStore (`Glitchless` store, key `u<UserId>`) and reads it when the player
+joins, so it holds on every server. Tell the user: in Studio this needs Enable Studio Access to API Services and a
+published place, and the key is the player's data under Roblox's erasure requests (delete it with the rest). With
+`optIn = true` in `init`, nothing is sent for a player until the game calls `Glitchless.setEnabled(player, true)`
+(after asking them).
+
+## 7. Privacy
+
+The Roblox SDK is anonymous only: there is no install or full mode, so it can't count returning players. Roblox can,
+by account: on Glitchless Cloud, connect the experience in Settings → Integrations → Roblox (its universe ID, or its
+roblox.com address) with an Open Cloud API key the user makes in Creator Dashboard → Open Cloud → API Keys, with the
+experience under Access Permissions → `universe-analytics` and only `universe.analytics:read`. Roblox's D1, D7 and D30
+retention, daily active and new users, Robux and its crash rate and frame rate by place version then show on the
+game's Roblox page and in `glitchless_store` (`show: "vitals"`, `store: "roblox"`) and `glitchless_revenue`. Without a
+key it still brings players now and the thumbs up and down. The user pastes the key there themselves; it never goes in
+the game. Every session has a random ID, and no user ID, name or display name is sent.
+Roblox's rules count those identifiers as protected data; `roblox/PRIVACY.md` has what Roblox's policies say, every
+field sent, and a paragraph for the game's privacy notice. If the game sets properties, the notice needs the
+properties line.
+
+There are no in-game bug reports on Roblox yet: a script can't capture the screen, and a note a player types would be
+their own words sent off Roblox. If the setup asks whether players should send bug reports, don't offer them: tell the
+user Roblox doesn't have them yet, and that errors still arrive with their script and line.
+
+Positions are off. With `positions = true` in `init`, the server samples each player's character position for
+heatmaps and puts deaths on the map; ask the user first. The extras (section 5) are counts and true/false only; with
+`friendsInServer` or `joinedWithFriend`, the privacy notice gets the friends line in `roblox/PRIVACY.md`.
+
+### A map under the heatmap
+
+With positions on, give the heatmap a map. The server draws one itself, from the place's parts, one ray down per
+pixel; call it once the place is built, from a server Script:
+
+```lua
+task.spawn(Glitchless.captureMap)                                                -- the whole place
+task.spawn(Glitchless.captureMap, { zone = "hall", area = workspace.Zones.Hall })  -- a zone, by its volume
+task.spawn(Glitchless.captureMap, { level = "obby_1", area = workspace.Obby1 })    -- a level, by its folder
+```
+
+Its map is the parts' colours, lit and outlined (no textures or decals). For a picture that looks like the game,
+take one in Studio with Studio's MCP server: `execute_luau` (`datamodel_type: "Edit"`) with
+`return require(game.ReplicatedStorage.Glitchless).mapBounds(workspace.Zones.Hall)` for the rectangle on x and z,
+then `screen_capture` with `camera_position` high above its centre and `look_at_position` straight below. The
+picture's top edge is the smallest z, its left edge the smallest x. Hand it and the bounds to the game's map upload.
+
+## 8. Check that it works
+
+1. In Studio, press Play (Test → Start Test Session → Test) with the intake set (`http://localhost:7777` for a local
+   server), play for half a minute, then Stop. Stop closes the server, which sends everything. With Studio's MCP
+   server, do it yourself: `start_stop_play` with `is_start: true`, wait, then `false`. Without it, ask the user to,
+   and to tell you any `[glitchless]` lines the Output window shows.
+2. The Output window shows `[glitchless]` warnings if something is off (HTTP requests off, a token refused, a
+   property dropped). One about DataStore in an unpublished place is expected.
+3. Call `glitchless_list_games`: the game is listed, with its server under it (`<game>.server`). Then
+   `glitchless_triage` (game set) shows the sessions, `glitchless_servers` the server's frames, and
+   `glitchless_session` one player's frame windows, level and errors. On Glitchless Cloud a play test shows in these
+   reads a few minutes after Stop: an answer whose last minutes aren't in yet says so in its note, with the players
+   who sent events in the last two minutes. If it does, wait a few minutes and read again rather than changing the
+   setup. What the server tracks itself (`Glitchless.server.track`) is the server's: read it with `glitchless_events`
+   and service `"<game>.server"`.
+
+## 9. Playtests
+
+`glitchless_playtest` with `engine: "roblox"` plays the place open in Studio before and after a change and compares the
+two, over Studio's MCP server (it must be on; with several Studios open, pass `studio`, part of the place's name). The
+game needs an autoplay mode it turns on from Workspace attributes, which the playtest sets before each play test and
+puts back after (by default `autoplay = true` with `seed = 7`, then `seed = 21`):
+
+```lua
+-- In the server Script that calls Glitchless.init:
+local autoplay = workspace:GetAttribute("autoplay")
+Glitchless.init({
+	-- …the options above, and:
+	sessionType = if autoplay then "synthetic" else nil, -- a bot's sessions stay out of player numbers
+})
+if autoplay then
+	local rng = Random.new(workspace:GetAttribute("seed") or 1) -- the same seed plays the same way
+	-- drive each player's character (Humanoid:MoveTo, the game's own actions), Glitchless.levelStart as it goes,
+	-- and when the run is over:
+	workspace:SetAttribute("GlitchlessPlaytestDone", true)
+end
+```
+
+A play test ends when `GlitchlessPlaytestDone` is true, or after 90 seconds (a scenario's `max_s`). The playtest reads
+the run back from the Glitchless server the MCP server reads, so the game's intake must be that server. Without
+Allow HTTP Requests, or with Studio in a play test already, it stops and says so. `roblox/demo/server.server.luau`
+in the Glitchless repo does this.
+
+The hosted Glitchless server (api.glitchless.gg) has no `glitchless_playtest`, since it can't drive Studio on this
+computer. There, run the playtest's command line in a shell:
+`npx -y glitchless-playtest --engine roblox --server https://api.glitchless.gg --save baseline` before the change, and
+the same without `--save baseline` after (add `--studio "<part of the place's name>"` with several Studios open). It
+exits 1 on a regression, and takes its scenarios from `glitchless.playtest.json` if the project has one. It reads the
+play tests back from Glitchless Cloud with the workspace key `npx -y glitchless-mcp login` saves, and finds the game by
+the service in its `Glitchless.init`. If `npx -y glitchless-mcp whoami` says this computer isn't signed in, run
+`npx -y glitchless-mcp login` first. It prints a link and a code at once and waits for the user to approve them in the
+browser, so run it in the background if the shell times out, and give the user the link.
+
+A published game's first sessions arrive once real players join a server running the new version. Each publish is a
+new place version (`game.PlaceVersion`), which the SDK sends as the game's version, so `glitchless_compare_versions`
+and Roblox's own vitals line up version by version.

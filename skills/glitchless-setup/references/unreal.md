@@ -5,14 +5,22 @@ intake URL and client token, privacy, bots, testers and the version), and finish
 sections: the game's own metrics and dashboard, and the report.
 
 
-The Glitchless plugin (`unreal/Plugins/Glitchless` in the Glitchless repo), for Unreal Engine 5.8. It is C++
-source: it times every frame on the game, render and RHI threads and the GPU, names each hitch's likely causes
-(pipeline states created on the spot, garbage collection, map loads, streamed levels, asset loads), and reports
-`UE_LOG` errors, ensures, Blueprint runtime errors and crashes. Maps are levels on their own.
+The Glitchless plugin (`unreal/Plugins/Glitchless` in the Glitchless repo), for Unreal Engine 5.8 and the 5.9
+MegaJam Preview. It is C++ source: it times every frame on the game, render and RHI threads and the GPU, names each
+hitch's likely causes (pipeline states created on the spot, garbage collection, map loads, streamed levels, asset
+loads), and reports `UE_LOG` errors, ensures, Blueprint runtime errors and crashes. Maps are levels on their own.
+
+On 5.9 everything below is the same (the engine is at `UE_5.9`), and its web target (WebAssembly and WebGPU) reports
+too: the plugin sends by the page's own fetch, and a web player is their browser. A web build needs an engine built
+from source (Epic's Mac launcher install can't make one) and BuildCookRun's `-package` step. On the developer's own
+machine the page's address stands in for the command line: `?glitchless` sends from a Development build there. Every
+5.9 web build logs "Legacy http thread has been deprecated" as an error as it starts; it is Epic's, so mark it known
+(`glitchless_mark_known`) rather than chase it. On 5.8, which has no web platform, the build warns "Unknown platform
+Wasm" about the plugin's descriptor: leave it, and don't edit the `.uplugin`.
 
 ## 1. Read the project
 
-Note: `EngineAssociation` in the `.uproject` (5.8), whether there is a `Source/` folder (a C++ project) or not
+Note: `EngineAssociation` in the `.uproject` (5.8, or 5.9 for the MegaJam Preview), whether there is a `Source/` folder (a C++ project) or not
 (Blueprint only), `GameDefaultMap` in `Config/DefaultEngine.ini` and which maps are levels, the classes for player
 death and respawn, level complete and fail, pickups, and anything spawned in bulk (projectiles, enemies, effects);
 where the version lives (`ProjectVersion` under `[/Script/EngineSettings.GeneralProjectSettings]` in
@@ -46,11 +54,15 @@ starts Glitchless with it, so nothing calls Init:
 ```ini
 [/Script/Glitchless.GlitchlessSettings]
 Service=<game-id>
-Intake=http://localhost:7777
+Intake="http://localhost:7777"
 ClientToken=gl_pub_dev
 Privacy=Anonymous
 bSendInDevelopmentBuilds=True
 ```
+
+Keep the quotes around the URL: Unreal's ini reads an unquoted `//` as the start of a comment, so
+`Intake=https://api.glitchless.gg` loads as `https:` and nothing reaches Glitchless. Project Settings writes the quotes
+itself; a line written by hand, or by an agent, needs them.
 
 Play In Editor and Development builds send as env `dev`, Shipping builds as `prod`. The version is the project's
 `ProjectVersion` unless `Version=` is set here: bump it on every release. For a game jam, keep
@@ -113,7 +125,7 @@ Blueprints that handle them (with Unreal MCP, or by asking the user to).
 As for [Three.js](threejs.md#4b-bug-reports-from-players-ask-first): ask the user first, since the note is free text the
 player types, and point them at the privacy wording in the plugin's `PRIVACY.md`. Then add `BugReportKey=F8` to the
 settings above: F8 opens a small Slate box over the game with a screenshot and a note. It takes the game's input
-and pauses the game while open (`bPauseForBugReport`, on by default; a game paused already stays paused). A pause
+and pauses the game while open (`bPauseForBugReport`, on by default; a game paused already stays paused; set `bPauseForBugReport=False` in multiplayer games so a listen-server host opening the box doesn't freeze everyone). A pause
 menu can call **Show Bug Report Dialog** (`FGlitchless::ShowBugReportDialog()`), the game's own form **Report Bug**
 (`FGlitchless::ReportBug(Note)`), and `FGlitchless::OnBugReportDialog()` (or the Glitchless subsystem's On Bug
 Report Dialog) says when the box opens and closes.
@@ -155,9 +167,20 @@ an autoplay or test mode, start it with `-autoplay`; that and `-glitchless-synth
 `~/Library/Containers/<bundle id>/Data` (its `tmp` is a good place), and stdout works anywhere. Don't start a build
 or cook while another Unreal build, cook or shader compile is running on the machine.
 
+`glitchless_playtest` does the before-and-after for you: give it the packaged build (under `Saved/StagedBuilds/`), as
+the tool's `command` or in `glitchless.playtest.json` (`{"command": ["Saved/StagedBuilds/Mac/<Game>.app"]}`). Each run
+starts it with `-autoplay -seed=N` (seeds 7 and 21 by default; `scenarios` sets your own) and the measure flags, and
+the run is compared with the saved baseline, including the RHI thread and GPU time. The game's autoplay mode
+(`FParse::Param(FCommandLine::Get(), TEXT("autoplay"))`, the seed from `FParse::Value`) has to keep playing for the
+whole measure (10 seconds by default). Package again before each playtest.
+The hosted Glitchless server (api.glitchless.gg) has no `glitchless_playtest`, since it can't start a build on
+this computer: there, run `npx -y glitchless-playtest --save baseline` in a shell before the change and
+`npx -y glitchless-playtest` after. It reads the same `glitchless.playtest.json`, needs no Glitchless server and
+exits 1 on a regression.
+
 ## 6. Agents in the editor: Unreal MCP
 
-UE 5.8 ships Unreal MCP (Experimental), Epic's MCP server inside the editor: with it you can open maps, look inside
+UE 5.8 and 5.9 ship Unreal MCP (Experimental), Epic's MCP server inside the editor: with it you can open maps, look inside
 Blueprints and actors, edit them and run Play In Editor. Glitchless doesn't replace it; the two split the work:
 
 - **Unreal MCP** is your hands in the editor: find where deaths and level ends happen in Blueprints, add the
@@ -173,6 +196,10 @@ To set it up, copy `GlitchlessToolset` next to `Glitchless` in `Plugins/`, enabl
 Start Server), and run `ModelContextProtocol.GenerateClientConfig ClaudeCode` (or Cursor, Codex…) for the client
 config. Start Play In Editor before calling `Measure`. Numbers from the editor run slower than a packaged build
 (shaders compile on first use there): confirm a fix with a packaged Development build and `-glitchless-measure`.
+In Unreal MCP the toolset is `GlitchlessToolset.GlitchlessToolset`: `list_toolsets` lists it, `describe_toolsets`
+(`describe_toolset` on 5.8) shows `Status` and `Measure`, and `call_tool` runs them. If `list_toolsets` doesn't list
+it, the project has a copy from 0.5.4 or earlier, which never registered itself: copy the toolset again from the
+Glitchless repo. Older copies than 0.5.4 also don't compile on 5.9.
 
 ## 7. Verify
 

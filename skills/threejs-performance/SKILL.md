@@ -48,6 +48,12 @@ What the numbers say:
 shadows). Draw them with one `InstancedMesh` (or `THREE.Points` for particles) and update the instance matrices.
 Share one geometry and one material between copies; never create them per object.
 
+**Things the camera can't use.** Meshes outside the camera's view are skipped (`frustumCulled` is on by default).
+A mesh with it turned off, often an instanced or skinned mesh that popped out at the screen's edge, is drawn even
+behind the camera: turn it back on and fix the bounds instead (`computeBoundingSphere()` after its instances or
+bones move). Three.js has no occlusion culling. For detailed objects seen from afar, `THREE.LOD` swaps meshes by
+distance (`lod.addLevel(mesh, distance)`), and a nearer `camera.far` drops what's beyond it.
+
 **Effects that never go away.** Fading a mesh to opacity 0 keeps it in the scene and in every draw. Remove it when
 the effect ends and free what it owned:
 

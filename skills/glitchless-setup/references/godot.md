@@ -28,6 +28,83 @@ there: it is false in a debug build without `--glitchless`. Glitchless saves the
 collecting anything, pass `"opt_in": true` to `init` and call `set_enabled(true)` when the player says yes. With the
 toggle, Google Play's Data safety form can say collection is optional (PRIVACY.md, "For the store forms").
 
+## Runs from the editor
+
+Every run the Godot editor starts is a debug build, and a debug build sends nothing without `--glitchless` (README,
+"Off in debug builds"). So a game with no players yet sends nothing at all, and Glitchless looks empty to its developer.
+If the game has no players yet, or the user asks for their own runs or playtests to show, add `--glitchless` to
+`run/main_run_args` in the `[editor]` section of `project.godot` (after any arguments already there; the editor adds
+them to every run). Tell the user it's there, that it counts their runs as a player's, and to take it out once the game
+has players. Don't pass `"enabled": true` to `init` instead: that turns on every debug build for good.
+
+## Verify
+
+A game in a Reddit post checks with the Reddit steps' Verify (step 6) instead: its intake, `/api/glitchless`, works
+only inside the post, so a run outside it always fails to send. Leave that intake as it is.
+
+Otherwise run the game with `--glitchless`: from the editor once `main_run_args` has it, or from a terminal,
+`godot --path . -- --glitchless --glitchless-debug`. Only with `--glitchless-debug` (in `main_run_args` too, if you
+like) does the output say `[glitchless] sending N events` as each batch goes, and `send failed` when the intake URL
+doesn't answer. Play a level and die once, then call `glitchless_session` with no session id: the run is the latest
+session. Nothing there: without `--glitchless` a debug build sends nothing, and `Glitchless.stats.last_status` reads
+`rejected 401` or `rejected 403` when the server doesn't take the client token.
+
+## Crashes
+
+Nothing to add: when Godot itself dies, the next launch sends an `error` of kind `crash` and the session counts as
+crashed (README, "Crashes"). The game must quit through `get_tree().quit()` or the window's close button, never
+`OS.kill()` on itself, or every quit counts as a crash. A debug build's crash has Godot's crash handler's words
+(`Program crashed with signal 11`, the script function running then); a release build's says only `The game stopped
+without closing`, which a force quit also sends, so for a backtrace suggest testers play a debug export. Runs from the
+editor send none (its Stop button kills the game), so to see one, run the game from a terminal with `--glitchless`,
+crash it (`OS.crash("test")`), and launch it again.
+
+## Playtests
+
+`glitchless_playtest` runs the game with its autoplay bot before and after a change and compares the two. If the game
+has no autoplay mode, add one: in the main scene's `_ready()`, read `--autoplay` and `--seed=N` from
+`OS.get_cmdline_user_args()`, let a bot play with a `RandomNumberGenerator` seeded from N, call `level_start` as it
+goes, and keep playing for at least 10 seconds (`godot/demo/demo.gd` in the Glitchless repo does this). Runs with
+`--autoplay`, `--headless` or `--glitchless-measure` are marked synthetic by themselves; pass `--glitchless-synthetic`
+for any other bot. Then add
+`glitchless.playtest.json` beside `project.godot`:
+
+```json
+{
+  "command": ["godot", "--path", "."],
+  "scenarios": [
+    { "name": "seed 7", "params": { "autoplay": true, "seed": 7 }, "seconds": 10 },
+    { "name": "seed 21", "params": { "autoplay": true, "seed": 21 }, "seconds": 10 }
+  ]
+}
+```
+
+`godot` is Godot 4.5 or later on the PATH, or its full path; an exported build works too (`["build/Game.x86_64"]`).
+Call `glitchless_playtest` with `save_as: "baseline"` before changing code and with no arguments after. Each run opens
+the game's window for about 10 seconds; with `--headless`, frame times only warn.
+The hosted Glitchless server (api.glitchless.gg) has no `glitchless_playtest`, since it can't start a build on
+this computer: there, run `npx -y glitchless-playtest --save baseline` in a shell before the change and
+`npx -y glitchless-playtest` after. It reads the same `glitchless.playtest.json`, needs no Glitchless server and
+exits 1 on a regression.
+
+## Web exports
+
+A Godot web export (a game jam's entry on itch.io, say) needs nothing more: the addon works there with Thread Support
+off (the default) or on, and sends what a desktop build does (README, "Web exports"). What differs:
+
+- **Debug builds.** Godot's export dialog exports with debug on unless it's unticked, so a web export sends, debug or
+  not, once its page is anywhere but the developer's own machine. On their machine (the editor's Run in Browser, a local
+  server) a debug build sends only with `?glitchless` in the page's address: `main_run_args` doesn't reach a browser.
+  Tell the user to open `http://localhost:8060/tmp_js_export.html?glitchless` to see their own runs.
+- **Sessions name the browser** (Chrome, Safari, Firefox, Edge) and its OS, as the browser SDK's do, so a board splits a
+  web game by `$browser` and `$platform` like a Three.js one; Godot's version is in `session_start.engine`.
+- **Closing the tab** ends the session (`session_end` and `level_abandon`, reason `pagehide`), sent by beacon.
+- **Frames without focus** (a covered window, an itch.io frame not clicked yet) aren't timed. A screen drawn slowly on
+  purpose (`low_processor_usage_mode`, a low `Engine.max_fps`): `Glitchless.pause_timing(true)` while it shows,
+  `(false)` after.
+- **Measuring:** `--glitchless-measure` needs a command line, so measure a desktop export of the same game (or the
+  game run from the editor); there are no WebMCP tools for a Godot web export.
+
 ## Streams, properties, matches and zones
 
 - **Count a stream, track a moment.** Shots, hits, kills, loot and gold go through

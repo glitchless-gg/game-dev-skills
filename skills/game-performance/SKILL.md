@@ -23,14 +23,28 @@ Average fps hides stutter. A game can average 58 fps and still hitch every few s
 - **hitches**: frames over about twice the budget, counted per minute;
 - the counts that explain them: draw calls, triangles, live objects or nodes, memory.
 
+Players and benchmark videos say "1% lows". Tools differ: some give 1000 ÷ the p99 frame time (a p99 of 25 ms is
+1% lows of 40 fps); others average the frame rate of the slowest 1% of frames, which reads a little lower. Say
+which one you report.
+
 ## 2. Tell the two problems apart
 
 | What you see | What it is | Usual causes |
 | --- | --- | --- |
-| p50 over budget | Too much work every frame | draw calls, overdraw and transparency, shadow-casting lights, physics bodies, per-frame scripts, post-processing, resolution too high for the GPU |
+| p50 over budget | Too much work every frame | draw calls, overdraw and transparency, shadow-casting lights, physics bodies, per-frame scripts, post-processing, resolution too high for the GPU, far or hidden objects drawn at full detail |
 | p50 fine, p95/p99 or worst frame bad | One-off spikes (hitches) | first-use shader or pipeline compiles, garbage collection, loading an asset mid-play, spawning many objects in one frame, texture uploads, a scene or level change |
 | Gets worse the longer you play | Something leaks | objects removed from the scene but never freed, effects that fade out but stay alive, listeners added on every restart, per-tile geometry or materials never disposed |
 | Fine on your machine, bad for players | A device or build difference | phones and low-end GPUs, a different renderer (WebGL vs WebGPU, Godot Compatibility vs Forward+), thermal throttling, the editor vs a release build |
+
+When p50 is over budget, find out which processor is the limit before changing anything. Halve the render
+resolution: if the frame time drops a lot, the GPU is the limit (pixels: overdraw, post-processing, shadows,
+resolution); if it barely moves, the CPU is (scripts, physics, animation, the cost of issuing each draw call).
+Engines show it directly: Unreal's `stat unit` (Game, Draw, GPU), Unity's Profiler (main thread, render thread,
+GPU), Godot's Visual Profiler (CPU and GPU for each step).
+
+Either way, draw less of what nobody can see. 3D engines skip what's outside the camera's view (frustum culling) on
+their own; occlusion culling also skips what's behind walls, and levels of detail (LOD) swap far objects for
+simpler meshes or stop drawing them past a distance. The engine skills name each engine's tools.
 
 ## 3. The loop
 

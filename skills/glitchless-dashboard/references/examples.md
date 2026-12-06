@@ -31,6 +31,11 @@ A mobile game with modes, stops and a paywall:
       { "type": "levels", "label": "Stop", "title": "Stops won and lost", "size": "l" },
       { "type": "breakdown", "event": "difficulty", "by": "what", "title": "Difficulty picked", "size": "m" }
     ] },
+    { "id": "daily", "title": "Daily", "icon": "clock", "panels": [
+      { "type": "stat", "event": "daily_run", "title": "Daily runs", "size": "s" },
+      { "type": "stat", "event": "daily_run", "of": "score", "quantile": 50, "title": "Median daily score", "size": "s" },
+      { "type": "table", "event": "daily_run", "group_by": "day_label", "columns": ["score", "attempt", "$version", "$platform"], "sort": "-score", "of": "score", "title": "Daily runs by day", "size": "l" }
+    ] },
     { "id": "purchases-live", "title": "Purchases, live", "view": "live", "options": { "events": ["paywall", "buy"] } },
     { "view": "events" },
     { "view": "sessions" },
@@ -91,3 +96,8 @@ and Errors. No Performance unless it's slow, no Heatmaps, no deaths.
 A platformer or shooter: an Overview with `stat` frame_p95 and crash_free_pct, `findings`, `frame_time`, `levels`,
 `deaths` and a `breakdown` of `weapon` or `powerup`; then Performance, Heatmaps, Errors, Sessions and Versions. A
 level whose deaths tell its story gets a `positions` panel (`"show": "both"` to see where players went too).
+
+An avatar hub with puzzle levels (a Roblox experience): the lobby is no level, so the `levels` panel shows only the
+puzzles. A Lobby board has a `positions` panel with no level or zone (`"show": "path"`, over a background uploaded
+with `glitchless_set_dashboard`'s `background`), a `breakdown` of what players do there by `$zone`, and the hub's purchases;
+the Heatmaps view picks a puzzle, a zone or Everywhere.

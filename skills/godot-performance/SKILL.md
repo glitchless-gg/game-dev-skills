@@ -83,7 +83,11 @@ if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_L
 **Physics.** Fewer active bodies and `Area` overlaps, simple collision shapes, and `monitoring = false` on areas
 that don't need it.
 
-**Rendering.** Cut draw calls and shadow-casting lights; batch repeated meshes with MultiMesh.
+**Rendering.** Cut draw calls and shadow-casting lights; batch repeated meshes with MultiMesh. Draw less of what's
+far or hidden: imported scenes (glTF, .blend, FBX) get mesh LODs automatically, so check the import didn't turn
+them off; a GeometryInstance3D's Visibility Range End stops drawing it past a distance; and for levels with walls,
+turn on Rendering > Occlusion Culling > Use Occlusion Culling (an Advanced project setting), add an
+OccluderInstance3D and press Bake Occluders.
 
 **Slow start.** Keep the first scene small, `preload()` only what the first screen needs, load the rest with
 `load_threaded_request()`, and use VRAM-compressed textures.

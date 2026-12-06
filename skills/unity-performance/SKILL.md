@@ -69,7 +69,9 @@ Keep `Awake()`/`Start()` of the new scene light. `Resources.Load` of a large ass
 Maximum Allowed Timestep that stops the physics catch-up spiral.
 
 **Rendering.** Cut draw calls and SetPass calls: the SRP Batcher (URP/HDRP), static and dynamic batching, GPU
-instancing, fewer real-time shadow-casting lights.
+instancing, fewer real-time shadow-casting lights. Draw less of what's far or hidden: an LOD Group on detailed
+meshes seen from afar, baked Occlusion Culling (Window > Rendering > Occlusion Culling) for levels with walls, and
+a nearer far clip plane, or `Camera.layerCullDistances` so small props stop drawing sooner than buildings.
 
 **Memory.** Destroy runtime-created meshes, materials and textures when you're done (`renderer.material` makes a
 copy every time you read it; use `sharedMaterial` or a `MaterialPropertyBlock` for per-object tweaks).

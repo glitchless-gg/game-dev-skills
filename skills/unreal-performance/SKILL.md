@@ -63,7 +63,9 @@ Blueprint) and use soft references for what a level may not need.
 references, turn Tick off (or raise the tick interval) on actors that don't need it, and use timers and events.
 
 **Rendering.** Instanced static meshes, merged actors, HLOD for distant geometry, Nanite for dense meshes, fewer
-shadow-casting lights, less translucency.
+shadow-casting lights, less translucency. Meshes without Nanite get LODs (generated in the Static Mesh Editor),
+and small props stop drawing past a distance (Desired Max Draw Distance on the component, or a Cull Distance
+Volume).
 
 **Steam Deck and lower-end PCs.** Add a quality tier: lower scalability groups
 (`UGameUserSettings::SetOverallScalabilityLevel`, or `sg.ShadowQuality`, `sg.GlobalIlluminationQuality`,
