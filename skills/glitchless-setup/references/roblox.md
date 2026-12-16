@@ -63,7 +63,7 @@ Put the module in ReplicatedStorage, the way the project manages code. Take the 
   are: `init.luau` makes the folder the module, and `GlitchlessClient.client.luau` must stay a LocalScript inside it.
   Glitchless isn't on Wally yet, so `wally install` can't add it.
 - **Studio only, over Studio's MCP server**: one `execute_luau` call (`datamodel_type: "Edit"`). Studio fetches the module
-  from Glitchless's public repo and installs it, so don't paste its files (about 196 KB) through your own calls:
+  from Glitchless's public repo and installs it, so don't paste its files (about 227 KB) through your own calls:
 
   ```lua
   local http = game:GetService("HttpService")
@@ -178,7 +178,8 @@ Glitchless.setContext({ effects = #workspace.Effects:GetChildren() }) -- gauges 
 ```
 
 - **Levels**: an obby's stages, a race, a round, a dungeon floor. Use the game's own names. A player who leaves
-  mid-level gets a `level_abandon` by itself; never send a fail for leaving.
+  mid-level gets a `level_abandon` by itself; never send a fail for leaving. When a player goes back to a lobby or menu
+  after the outcome, call `Glitchless.clearLevel(player)`, so their time there isn't counted as the level's.
 - **Deaths** are sent by themselves when a player's Humanoid dies. If the game knows why (lava, fell, an enemy), call
   `Glitchless.death(player, { cause = "lava" })` where it handles the death: the first such call turns the automatic
   ones off, so each death is sent once, with its cause.
@@ -229,6 +230,11 @@ and turn on those:
 They replace hand-written `count` calls for prompts and seats: don't add both. Name prompts' ActionText and
 ObjectText, and seats' models, in words a board can show ("Open", "Starter Pack"; "Sofa", "Kart").
 
+A tampered client can make any call a LocalScript can, for its own session only. If the game reports its levels, deaths
+and purchases from server scripts (it should, where the server decides them), add `clientCalls = false` to `init`, or a
+list of the calls LocalScripts do make (`clientCalls = { "track", "setZone" }`); frames, stutters and script errors are
+still measured.
+
 Glitchless uses up to 100 of a server's 500 HTTP requests a minute (`requestsPerMinute`). If the game makes many
 HTTP requests of its own, lower it; with many players, each one's batches simply come less often.
 
@@ -252,17 +258,36 @@ published place, and the key is the player's data under Roblox's erasure request
 
 ## 7. Privacy
 
-The Roblox SDK is anonymous only: there is no install or full mode, so it can't count returning players. Roblox can,
-by account: on Glitchless Cloud, connect the experience in Settings → Integrations → Roblox (its universe ID, or its
-roblox.com address) with an Open Cloud API key the user makes in Creator Dashboard → Open Cloud → API Keys, with the
-experience under Access Permissions → `universe-analytics` and only `universe.analytics:read`. Roblox's D1, D7 and D30
-retention, daily active and new users, Robux and its crash rate and frame rate by place version then show on the
-game's Roblox page and in `glitchless_store` (`show: "vitals"`, `store: "roblox"`) and `glitchless_revenue`. Without a
-key it still brings players now and the thumbs up and down. The user pastes the key there themselves; it never goes in
-the game. Every session has a random ID, and no user ID, name or display name is sent.
+The Roblox SDK is anonymous only: there is no install or full mode, so it can't count returning players. Every session
+has a random ID, and no user ID, name or display name is sent.
 Roblox's rules count those identifiers as protected data; `roblox/PRIVACY.md` has what Roblox's policies say, every
 field sent, and a paragraph for the game's privacy notice. If the game sets properties, the notice needs the
 properties line.
+
+### Roblox's own numbers: retention, Robux, crash rate
+
+Roblox counts players by account, so its retention, daily active and new users, Robux and the Roblox app's crash rate
+and frame rate are the ones to use. Read them through Studio's MCP server, with a published place of the game open in
+Studio: `open_cloud_invoke` with `method: "POST"`, `scopes: ["universe.analytics:read"]` and `endpoint:
+"/analytics-query-api/v1/universes/<universe ID>/metrics"`. Its body is JSON, with times in UTC and the end not
+included:
+
+```json
+{ "metric": "ForwardD1Retention", "granularity": "OneDay", "startTime": "2026-12-01T00:00:00Z", "endTime": "2026-12-14T00:00:00Z" }
+```
+
+Others are `ForwardD7Retention`, `ForwardD30Retention`, `DailyActiveUsers`, `DailyRevenue` (Robux), `ClientCrashRate15m`
+and `ClientFpsP50`; `"breakdown": ["PlaceVersion"]` splits the last two by the place version the Glitchless SDK sends, so
+the two can be read side by side (Roblox keeps those 28 days). An answer with `done: false` has a `path` to ask for with
+`GET` under `/analytics-query-api/`. If Studio says the permission isn't granted, the user clicks **MCP** in
+Studio's bottom-right corner and turns on **Look at your game** in the **MCP Permissions** tab (with it on already, they
+save it again); only they can. Without Studio, the Creator Dashboard has the same charts. Never ask for an Open Cloud
+API key or take one: Roblox's policy is that apps don't request API keys from its users.
+
+On Glitchless Cloud, Settings → Integrations → Roblox takes the experience's roblox.com address or universe ID, and
+keeps its players now, thumbs up and down, favorites and visits on the game's Roblox page.
+
+### Bug reports and positions
 
 There are no in-game bug reports on Roblox yet: a script can't capture the screen, and a note a player types would be
 their own words sent off Roblox. If the setup asks whether players should send bug reports, don't offer them: tell the
