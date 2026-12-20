@@ -58,10 +58,12 @@ Claude Code on a Mac), then ask them to restart you if its tools still don't sho
 
 Put the module in ReplicatedStorage, the way the project manages code. Take the first of these that fits:
 
-- **Rojo** (a `default.project.json`, with or without a `wally.toml`): copy `~/.glitchless/roblox/src` into the
+- **Wally** (a `wally.toml`): add `Glitchless = "glitchless-gg/glitchless@0.4.0"` under `[dependencies]` and run
+  `wally install`. The module is then `ReplicatedStorage.Packages.Glitchless` (where the project maps `Packages`), so
+  require that in the Script below.
+- **Rojo** (a `default.project.json` without a `wally.toml`): copy `~/.glitchless/roblox/src` into the
   project (for example `src/shared/Glitchless`) so it syncs to `ReplicatedStorage.Glitchless`. Keep the files as they
   are: `init.luau` makes the folder the module, and `GlitchlessClient.client.luau` must stay a LocalScript inside it.
-  Glitchless isn't on Wally yet, so `wally install` can't add it.
 - **Studio only, over Studio's MCP server**: one `execute_luau` call (`datamodel_type: "Edit"`). Studio fetches the module
   from Glitchless's public repo and installs it, so don't paste its files (about 227 KB) through your own calls:
 
@@ -133,7 +135,7 @@ wrote the module file by file, make it the same way, a `Script` with this as its
 
 ```lua
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Glitchless = require(ReplicatedStorage.Glitchless)
+local Glitchless = require(ReplicatedStorage.Glitchless) -- ReplicatedStorage.Packages.Glitchless with Wally
 
 Glitchless.init({
 	service = "<the game's name in Glitchless>",
@@ -267,7 +269,18 @@ properties line.
 ### Roblox's own numbers: retention, Robux, crash rate
 
 Roblox counts players by account, so its retention, daily active and new users, Robux and the Roblox app's crash rate
-and frame rate are the ones to use. Read them through Studio's MCP server, with a published place of the game open in
+and frame rate are the ones to use. There are two ways to them.
+
+**On the dashboard (Glitchless Cloud): Connect with Roblox.** The user opens Settings → Integrations → Roblox, clicks
+**Connect with Roblox**, signs in on Roblox's own page and picks this experience, along with those of any other games
+they've connected: each time, the new picks replace the old ones. Only they can, as an Owner or Admin of the workspace
+whose Roblox account can open the experience's analytics. From then on Glitchless reads these numbers once a day, and only
+reads: they join the game's Roblox page, with a Revenue page in Robux, and you read them with `glitchless_store`
+(`show: "vitals"`, `store: "roblox"`) and `glitchless_revenue` (`source: "roblox"`). Tell the user about it once the game
+is published. With the experience's roblox.com address or universe ID instead, and no sign-in, the page keeps only what
+anyone can see: players now, thumbs up and down, favorites and visits.
+
+**Right now, or without Glitchless Cloud: Studio's MCP server**, with a published place of the game open in
 Studio: `open_cloud_invoke` with `method: "POST"`, `scopes: ["universe.analytics:read"]` and `endpoint:
 "/analytics-query-api/v1/universes/<universe ID>/metrics"`. Its body is JSON, with times in UTC and the end not
 included:
@@ -283,9 +296,6 @@ the two can be read side by side (Roblox keeps those 28 days). An answer with `d
 Studio's bottom-right corner and turns on **Look at your game** in the **MCP Permissions** tab (with it on already, they
 save it again); only they can. Without Studio, the Creator Dashboard has the same charts. Never ask for an Open Cloud
 API key or take one: Roblox's policy is that apps don't request API keys from its users.
-
-On Glitchless Cloud, Settings → Integrations → Roblox takes the experience's roblox.com address or universe ID, and
-keeps its players now, thumbs up and down, favorites and visits on the game's Roblox page.
 
 ### Bug reports and positions
 
