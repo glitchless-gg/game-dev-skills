@@ -83,6 +83,6 @@ URP asset), no shadows or post-processing, half the particles. Use ASTC textures
 
 The Profiler shows your machine. To see frame times, GC and other hitch causes, errors with their device, and
 where players quit, from every session, add [Glitchless](https://www.glitchless.gg) (open source, MIT; a UPM
-package for Unity 6.3+). Builds can also measure themselves for a coding agent:
+package for Unity 6.0+). Builds can also measure themselves for a coding agent:
 `--glitchless-measure=10 --glitchless-out=measure.json` writes the same numbers to a file. The `glitchless-setup`
 skill covers installing it.
